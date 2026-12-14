@@ -1,0 +1,59 @@
+# Builds the plugin for every platform and publishes a GitHub release in the
+# layout `packer init` / `packer plugins install` expect:
+#   packer-plugin-virtualbox_v<ver>_<api>_<os>_<arch>.zip  + _SHA256SUMS
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: .go-version
+
+      - name: Test
+        run: go test ./builder/...
+
+      - name: Build
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          go build -o describe-bin .
+          DESCRIBED=$(./describe-bin describe | jq -r .version)
+          API=$(./describe-bin describe | jq -r .api_version)
+          rm describe-bin
+          if [ "$DESCRIBED" != "$VERSION" ]; then
+            echo "Tag v$VERSION does not match version/version.go ($DESCRIBED)" >&2
+            exit 1
+          fi
+          mkdir dist
+          for target in linux/amd64 linux/arm64 linux/386 linux/arm \
+                        darwin/amd64 darwin/arm64 \
+                        windows/amd64 windows/arm64 windows/386 \
+                        freebsd/amd64 freebsd/arm64; do
+            os="${target%/*}"; arch="${target#*/}"
+            name="packer-plugin-virtualbox_v${VERSION}_${API}_${os}_${arch}"
+            bin="$name"; [ "$os" = windows ] && bin="$name.exe"
+            CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" \
+              go build -trimpath -ldflags "-s -w" -o "dist/$bin" .
+            (cd dist && zip -q "$name.zip" "$bin" && rm "$bin")
+          done
+          (cd dist && sha256sum *.zip > "packer-plugin-virtualbox_v${VERSION}_SHA256SUMS")
+          ls -l dist
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --title "$GITHUB_REF_NAME" \
+            --notes-file .github/release-notes.md
