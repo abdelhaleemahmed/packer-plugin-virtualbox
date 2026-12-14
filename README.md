@@ -1,3 +1,34 @@
+# Packer Plugin VirtualBox: `disk_format` fork
+
+> **This is a fork** of [hashicorp/packer-plugin-virtualbox](https://github.com/hashicorp/packer-plugin-virtualbox).
+> It adds one option, `disk_format`, to the `virtualbox-iso` builder, proposed upstream in
+> [#176](https://github.com/hashicorp/packer-plugin-virtualbox/pull/176). Releases are built from the
+> [`release`](https://github.com/abdelhaleemahmed/packer-plugin-virtualbox/tree/release) branch.
+
+```hcl
+packer {
+  required_plugins {
+    virtualbox = {
+      version = "~> 1.2"
+      source  = "github.com/abdelhaleemahmed/virtualbox"
+    }
+  }
+}
+
+source "virtualbox-iso" "example" {
+  disk_format = "VMDK"   # VDI (default), VMDK or VHD
+  # ...
+}
+```
+
+`disk_format` sets the format of the disks the VM runs on during the build. The default is `VDI`, as
+before. The exported OVF/OVA always contains a VMDK, because VirtualBox's OVF importer accepts only
+VMDK and RAW disks. `hard_drive_discard` (TRIM) needs `VDI`.
+
+The rest of this README is the upstream one.
+
+---
+
 # Packer Plugin Virtualbox
 The `Virtualbox` multi-component plugin can be used with HashiCorp [Packer](https://developer.hashicorp.com/packer)
 to create custom images. For the full list of available features for this plugin see [docs](docs).
